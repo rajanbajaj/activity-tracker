@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"image/png"
 	"os"
+	"os/signal"
 	"runtime"
 	"strconv"
 	"strings"
@@ -37,7 +39,7 @@ func (ss MonitorState) String() string {
 
 // monitor interface
 type Monitor interface {
-	Start()
+	Start(ctx context.Context)
 	Pause()
 	Resume()
 	Stop()
@@ -127,39 +129,51 @@ func logAppActivity(activeAppDurationMap map[string]Activity) {
 		end:      end,
 		duration: end.Sub(activeAppDurationMap[appName].start),
 	}
-
-	// DEBUG: remove this
-	printLogs(activeAppDurationMap)
 }
 
 // concrete methods for screen monitor
-func (sMonitor *ScreenMonitor) Start() {
+func (sMonitor *ScreenMonitor) Start(ctx context.Context) {
 	if sMonitor.state != StateStopped {
 		return
 	}
 
+	sMonitor.state = StateRunning
 	ticker := time.NewTicker(sMonitor.config.tickerDuration)
 	defer ticker.Stop()
 
-	for range ticker.C {
-		pumpEvents()
+	for {
+		select {
+		case <-ctx.Done():
+			fmt.Println("#########################")
+			printLogs(sMonitor.logs)
+			fmt.Println("#########################")
 
-		// save screenshots
-		if sMonitor.config.screenshot {
-			screenshotAndStore()
-		}
+			// stop monitor
+			sMonitor.Stop()
+			fmt.Printf("Monitor state: %s", sMonitor.state.String())
+			return
+		case <-ticker.C:
+			if sMonitor.state != StateRunning {
+				continue
+			} // honors Pause
 
-		if sMonitor.config.appActivity {
-			logAppActivity(sMonitor.logs)
-		}
+			pumpEvents()
 
-		// save logs to file
-		if sMonitor.config.log {
-			saveLogsToFile()
+			// save screenshots
+			if sMonitor.config.screenshot {
+				screenshotAndStore()
+			}
+
+			if sMonitor.config.appActivity {
+				logAppActivity(sMonitor.logs)
+			}
+
+			// save logs to file
+			if sMonitor.config.log {
+				saveLogsToFile()
+			}
 		}
 	}
-
-	sMonitor.state = StateRunning
 }
 
 // concrete methods for screen monitor
@@ -203,10 +217,10 @@ func CreateNewScreenMonitor(config MonitorConfig) Monitor {
 }
 
 func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
 	var monitorConifg MonitorConfig = MonitorConfig{screenshot: false, appActivity: true, log: false, tickerDuration: 2 * time.Second}
 	var m Monitor = CreateNewScreenMonitor(monitorConifg)
-	m.Start()
-	m.Pause()
-	m.Resume()
-	m.Stop()
+	m.Start(ctx)
 }
