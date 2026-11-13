@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image/png"
+	"log"
 	"os"
 	"os/signal"
 	"runtime"
@@ -73,11 +74,11 @@ func screenshotAndStore() {
 	filename := outDir + "/" + prefix + "_" + strings.ToLower(title) + ".png"
 
 	if data, err := robotgo.CaptureImg(); err != nil {
-		fmt.Println("capture failed:", err)
+		log.Fatal(err)
 	} else {
 		f, err := os.Create(filename)
 		if err != nil {
-			fmt.Println("capture failed:", err)
+			log.Fatal(err)
 		}
 		defer f.Close()
 
@@ -88,36 +89,49 @@ func screenshotAndStore() {
 
 // log item
 type Activity struct {
-	name       string
-	start      time.Time
-	tick_start time.Time
-	tick_end   time.Time
-	end        time.Time
-	duration   time.Duration
+	bundle   string
+	name     string
+	title    string
+	start    time.Time
+	end      time.Time
+	duration time.Duration
 }
 
 // save logs to a log file
-func saveLogsToFile() {
-	appName, bundle, pid := robotgo.GetActiveApp()
-	logMessage := fmt.Sprintf("%d %s %s %d", time.Now().Unix(), appName, bundle, pid)
-	fmt.Println(logMessage)
+func (sMonitor *ScreenMonitor) saveLogsToFile() {
+	f, err := os.OpenFile("./out/activity.log", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	currTime := time.Now().Format(time.RFC3339)
+	for _, v := range sMonitor.logs {
+		fmt.Fprintf(f, "%s %s %s %s %s %s %s\n", currTime, v.bundle, v.name, v.title, v.start.Format(time.RFC3339), v.end.Format(time.RFC3339), v.duration)
+	}
+
+	if err := f.Close(); err != nil {
+		log.Fatal(err)
+	}
 }
 
 func printLogs(activeAppDurationMap map[string]Activity) {
 	for _, v := range activeAppDurationMap {
-		fmt.Println(v.name, v.duration)
+		fmt.Printf("%s %s %s %s %s %s\n", v.bundle, v.name, v.title, v.start.Format(time.RFC3339), v.end.Format(time.RFC3339), v.duration)
 	}
 }
 
 // log app name and duration activity
 func (sMonitor *ScreenMonitor) logAppActivity() {
-	_, bundle, _ := robotgo.GetActiveApp()
+	appName, bundle, _ := robotgo.GetActiveApp()
+	title := robotgo.GetTitle()
 
 	// if appName not in map init the record
-	_, ok := sMonitor.logs[bundle]
+	_, ok := sMonitor.logs[title]
 	if !ok {
-		sMonitor.logs[bundle] = Activity{
-			name:     bundle,
+		sMonitor.logs[title] = Activity{
+			bundle:   bundle,
+			name:     appName,
+			title:    title,
 			start:    time.Now(),
 			end:      time.Now(),
 			duration: sMonitor.config.tickerDuration,
@@ -127,11 +141,13 @@ func (sMonitor *ScreenMonitor) logAppActivity() {
 
 	// update duration and end timestamp
 	end := time.Now()
-	sMonitor.logs[bundle] = Activity{
-		name:     sMonitor.logs[bundle].name,
-		start:    sMonitor.logs[bundle].start,
+	sMonitor.logs[title] = Activity{
+		bundle:   sMonitor.logs[title].bundle,
+		name:     sMonitor.logs[title].name,
+		title:    sMonitor.logs[title].title,
+		start:    sMonitor.logs[title].start,
 		end:      end,
-		duration: sMonitor.logs[bundle].duration + sMonitor.config.tickerDuration,
+		duration: sMonitor.logs[title].duration + sMonitor.config.tickerDuration,
 	}
 }
 
@@ -148,7 +164,6 @@ func (sMonitor *ScreenMonitor) Start(ctx context.Context, wg *sync.WaitGroup) {
 	sMonitor.state = StateRunning
 
 	for {
-		printLogs(sMonitor.logs)
 		select {
 		case <-ctx.Done():
 			sMonitor.Stop()
@@ -173,7 +188,7 @@ func (sMonitor *ScreenMonitor) Start(ctx context.Context, wg *sync.WaitGroup) {
 
 			// save screenshots
 			if sMonitor.config.screenshot {
-				screenshotAndStore()
+				go screenshotAndStore()
 			}
 
 			if sMonitor.config.appActivity {
@@ -182,7 +197,7 @@ func (sMonitor *ScreenMonitor) Start(ctx context.Context, wg *sync.WaitGroup) {
 
 			// save logs to file
 			if sMonitor.config.log {
-				saveLogsToFile()
+				sMonitor.saveLogsToFile()
 			}
 		}
 	}
@@ -235,11 +250,15 @@ func main() {
 	var wg sync.WaitGroup
 	wg.Add(1)
 
-	var monitorConifg MonitorConfig = MonitorConfig{screenshot: false, appActivity: true, log: false, tickerDuration: 2 * time.Second}
+	var monitorConifg MonitorConfig = MonitorConfig{
+		screenshot:     false,
+		appActivity:    true,
+		log:            true,
+		tickerDuration: 200 * time.Millisecond,
+	}
 	var m Monitor = CreateNewScreenMonitor(monitorConifg)
-	m.Start(ctx, &wg)
-
 	fmt.Println("Program running. Press Ctrl+C to stop...")
+	m.Start(ctx, &wg)
 	wg.Wait()
 	fmt.Println("Exited cleanly.")
 }
