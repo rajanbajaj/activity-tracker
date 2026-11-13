@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"uuid"
 
@@ -39,12 +40,13 @@ func (ss MonitorState) String() string {
 
 // monitor interface
 type Monitor interface {
-	Start(ctx context.Context)
+	Start(ctx context.Context, wg *sync.WaitGroup)
 	Pause()
 	Resume()
 	Stop()
 	GetConfig() MonitorConfig
 	GetLogs() map[string]Activity
+	logAppActivity()
 }
 
 type MonitorConfig struct {
@@ -86,10 +88,12 @@ func screenshotAndStore() {
 
 // log item
 type Activity struct {
-	name     string
-	start    time.Time
-	end      time.Time
-	duration time.Duration
+	name       string
+	start      time.Time
+	tick_start time.Time
+	tick_end   time.Time
+	end        time.Time
+	duration   time.Duration
 }
 
 // save logs to a log file
@@ -106,58 +110,66 @@ func printLogs(activeAppDurationMap map[string]Activity) {
 }
 
 // log app name and duration activity
-func logAppActivity(activeAppDurationMap map[string]Activity) {
-	appName, bundle, _ := robotgo.GetActiveApp()
+func (sMonitor *ScreenMonitor) logAppActivity() {
+	_, bundle, _ := robotgo.GetActiveApp()
 
 	// if appName not in map init the record
-	_, ok := activeAppDurationMap[appName]
+	_, ok := sMonitor.logs[bundle]
 	if !ok {
-		activeAppDurationMap[appName] = Activity{
+		sMonitor.logs[bundle] = Activity{
 			name:     bundle,
 			start:    time.Now(),
 			end:      time.Now(),
-			duration: 0,
+			duration: sMonitor.config.tickerDuration,
 		}
 		return
 	}
 
 	// update duration and end timestamp
 	end := time.Now()
-	activeAppDurationMap[appName] = Activity{
-		name:     activeAppDurationMap[appName].name,
-		start:    activeAppDurationMap[appName].start,
+	sMonitor.logs[bundle] = Activity{
+		name:     sMonitor.logs[bundle].name,
+		start:    sMonitor.logs[bundle].start,
 		end:      end,
-		duration: end.Sub(activeAppDurationMap[appName].start),
+		duration: sMonitor.logs[bundle].duration + sMonitor.config.tickerDuration,
 	}
 }
 
 // concrete methods for screen monitor
-func (sMonitor *ScreenMonitor) Start(ctx context.Context) {
+func (sMonitor *ScreenMonitor) Start(ctx context.Context, wg *sync.WaitGroup) {
+	defer wg.Done()
+
 	if sMonitor.state != StateStopped {
 		return
 	}
 
-	sMonitor.state = StateRunning
 	ticker := time.NewTicker(sMonitor.config.tickerDuration)
 	defer ticker.Stop()
+	sMonitor.state = StateRunning
 
 	for {
+		printLogs(sMonitor.logs)
 		select {
 		case <-ctx.Done():
+			sMonitor.Stop()
+
 			fmt.Println("#########################")
 			printLogs(sMonitor.logs)
 			fmt.Println("#########################")
 
 			// stop monitor
-			sMonitor.Stop()
 			fmt.Printf("Monitor state: %s", sMonitor.state.String())
 			return
 		case <-ticker.C:
+			pumpEvents()
+
+			if ctx.Err() != nil {
+				return
+			}
+
 			if sMonitor.state != StateRunning {
 				continue
 			} // honors Pause
-
-			pumpEvents()
 
 			// save screenshots
 			if sMonitor.config.screenshot {
@@ -165,7 +177,7 @@ func (sMonitor *ScreenMonitor) Start(ctx context.Context) {
 			}
 
 			if sMonitor.config.appActivity {
-				logAppActivity(sMonitor.logs)
+				sMonitor.logAppActivity()
 			}
 
 			// save logs to file
@@ -220,7 +232,14 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
+	var wg sync.WaitGroup
+	wg.Add(1)
+
 	var monitorConifg MonitorConfig = MonitorConfig{screenshot: false, appActivity: true, log: false, tickerDuration: 2 * time.Second}
 	var m Monitor = CreateNewScreenMonitor(monitorConifg)
-	m.Start(ctx)
+	m.Start(ctx, &wg)
+
+	fmt.Println("Program running. Press Ctrl+C to stop...")
+	wg.Wait()
+	fmt.Println("Exited cleanly.")
 }
