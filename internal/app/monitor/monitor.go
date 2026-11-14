@@ -9,7 +9,7 @@ import (
 )
 
 // monitor interface
-type Monitor interface {
+type IMonitor interface {
 	Start(ctx context.Context, wg *sync.WaitGroup)
 	Pause()
 	Resume()

@@ -14,36 +14,36 @@ import (
 )
 
 // monitor type
-type ScreenMonitor struct {
+type Monitor struct {
 	State      MonitorState
-	Collectors []collector.Collector
+	Collectors []collector.ICollector
 	Config     config.MonitorConfig
 	Logs       map[string]activity.Activity
 }
 
 // concrete methods for screen monitor
-func (sMonitor *ScreenMonitor) Start(ctx context.Context, wg *sync.WaitGroup) {
+func (m *Monitor) Start(ctx context.Context, wg *sync.WaitGroup) {
 	defer wg.Done()
 
-	if sMonitor.State != StateStopped {
+	if m.State != StateStopped {
 		return
 	}
 
-	ticker := time.NewTicker(sMonitor.Config.TickerDuration)
+	ticker := time.NewTicker(m.Config.TickerDuration)
 	defer ticker.Stop()
-	sMonitor.State = StateRunning
+	m.State = StateRunning
 
 	for {
 		select {
 		case <-ctx.Done():
-			sMonitor.Stop()
+			m.Stop()
 
 			fmt.Println("#########################")
-			utils.PrintLogs(sMonitor.Logs)
+			utils.PrintLogs(m.Logs)
 			fmt.Println("#########################")
 
 			// stop monitor
-			fmt.Printf("Monitor state: %s", sMonitor.State.String())
+			fmt.Printf("Monitor state: %s", m.State.String())
 			return
 		case <-ticker.C:
 			utils.PumpEvents()
@@ -52,52 +52,52 @@ func (sMonitor *ScreenMonitor) Start(ctx context.Context, wg *sync.WaitGroup) {
 				return
 			}
 
-			if sMonitor.State != StateRunning {
+			if m.State != StateRunning {
 				continue
 			} // honors Pause
 
-			sMonitor.Collect(ctx)
+			m.Collect(ctx)
 		}
 	}
 }
 
 // concrete methods for screen monitor
-func (sMonitor *ScreenMonitor) Pause() {
-	if sMonitor.State != StateRunning {
+func (m *Monitor) Pause() {
+	if m.State != StateRunning {
 		return
 	}
 
-	sMonitor.State = StatePaused
+	m.State = StatePaused
 }
 
 // concrete methods for screen monitor
-func (sMonitor *ScreenMonitor) Resume() {
-	if sMonitor.State != StatePaused {
+func (m *Monitor) Resume() {
+	if m.State != StatePaused {
 		return
 	}
 
-	sMonitor.State = StateRunning
+	m.State = StateRunning
 }
 
 // concrete methods for screen monitor
-func (sMonitor *ScreenMonitor) Stop() {
-	if sMonitor.State != StateRunning && sMonitor.State != StatePaused {
+func (m *Monitor) Stop() {
+	if m.State != StateRunning && m.State != StatePaused {
 		return
 	}
 
-	sMonitor.State = StateStopped
+	m.State = StateStopped
 }
 
-func (sMonitor *ScreenMonitor) GetConfig() config.MonitorConfig {
-	return sMonitor.Config
+func (m *Monitor) GetConfig() config.MonitorConfig {
+	return m.Config
 }
 
-func (sMonitor *ScreenMonitor) GetLogs() map[string]activity.Activity {
-	return sMonitor.Logs
+func (m *Monitor) GetLogs() map[string]activity.Activity {
+	return m.Logs
 }
 
-func (sMonitor *ScreenMonitor) Collect(ctx context.Context) {
-	for _, c := range sMonitor.Collectors {
+func (m *Monitor) Collect(ctx context.Context) {
+	for _, c := range m.Collectors {
 		if err := c.Collect(ctx); err != nil {
 			log.Printf("collection failed: %v", err)
 		}

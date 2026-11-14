@@ -19,34 +19,24 @@ func init() {
 	runtime.LockOSThread()
 }
 
-// // monitor interface
-// type Monitor interface {
-// 	Start(ctx context.Context, wg *sync.WaitGroup)
-// 	Pause()
-// 	Resume()
-// 	Stop()
-// 	GetConfig() MonitorConfig
-// 	GetLogs() map[string]Activity
-// 	Collect(ctx context.Context)
-// }
+// Factory method for monitor creation
+func CreateNewScreenMonitor() monitor.IMonitor {
 
-// type MonitorConfig struct {
-// 	SaveLogsToFile bool
-// 	TickerDuration time.Duration
-// }
-
-func CreateNewScreenMonitor() monitor.Monitor {
+	// create monitor config
 	config := config.MonitorConfig{
 		SaveLogsToFile: true,
 		TickerDuration: 2 * time.Second,
 	}
 
+	// create collectors collection
 	logs := make(map[string]activity.Activity)
-	collection := []collector.Collector{
+	collection := []collector.ICollector{
 		&collector.AppActivityCollector{Logs: logs, Config: config},
 		// &ScreenshotCollector{},
 	}
-	var monitor monitor.Monitor = &monitor.ScreenMonitor{
+
+	// create and return monitor
+	var monitor monitor.IMonitor = &monitor.Monitor{
 		State:      monitor.StateStopped,
 		Collectors: collection,
 		Config:     config,
@@ -56,14 +46,17 @@ func CreateNewScreenMonitor() monitor.Monitor {
 }
 
 func main() {
+	// create a context that send stop signal on keyboard interrupt
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
+	// create waitgroup semaphore
 	var wg sync.WaitGroup
 	wg.Add(1)
 
-	var m monitor.Monitor = CreateNewScreenMonitor()
+	// create a monitor and start
 	fmt.Println("Program running. Press Ctrl+C to stop...")
+	var m monitor.IMonitor = CreateNewScreenMonitor()
 	m.Start(ctx, &wg)
 	wg.Wait()
 	fmt.Println("Exited cleanly.")

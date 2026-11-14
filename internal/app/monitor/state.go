@@ -14,6 +14,6 @@ var stateName = map[MonitorState]string{
 	StatePaused:  "paused",
 }
 
-func (ss MonitorState) String() string {
-	return stateName[ss]
+func (ms MonitorState) String() string {
+	return stateName[ms]
 }
