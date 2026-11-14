@@ -2,13 +2,11 @@ package collector
 
 import (
 	"context"
-	"fmt"
-	"log"
-	"os"
 	"time"
 
 	"github.com/activity-tracker/internal/app/activity"
 	"github.com/activity-tracker/internal/app/config"
+	"github.com/activity-tracker/internal/app/storage"
 	"github.com/go-vgo/robotgo"
 )
 
@@ -48,19 +46,14 @@ func (a *AppActivityCollector) Collect(ctx context.Context) error {
 
 	// save logs to file if option selected
 	if a.Config.SaveLogsToFile {
-		f, err := os.OpenFile("./out/activity.log", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
-		if err != nil {
-			log.Fatal(err)
-		}
+		var store storage.IStore = &storage.FileStore{}
+		logs := []activity.Activity{}
 
-		currTime := time.Now().Format(time.RFC3339)
 		for _, v := range a.Logs {
-			fmt.Fprintf(f, "%s %s %s %s %s %s %s\n", currTime, v.Bundle, v.Name, v.Title, v.Start.Format(time.RFC3339), v.End.Format(time.RFC3339), v.Duration)
+			logs = append(logs, v)
 		}
 
-		if err := f.Close(); err != nil {
-			log.Fatal(err)
-		}
+		store.SaveMany(logs)
 	}
 
 	return nil
