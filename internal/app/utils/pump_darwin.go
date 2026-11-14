@@ -1,4 +1,4 @@
-package main
+package utils
 
 /*
 #cgo CFLAGS: -x objective-c
@@ -11,6 +11,6 @@ void pumpRunLoop() {
 */
 import "C"
 
-func pumpEvents() {
+func PumpEvents() {
 	C.pumpRunLoop()
 }

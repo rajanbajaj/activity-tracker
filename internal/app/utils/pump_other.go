@@ -1,7 +1,7 @@
 //go:build !darwin
 
-package main
+package utils
 
-func pumpEvents() {
+func PumpEvents() {
 	// Windows and Linux X11 query the OS window manager directly without needing a run loop.
 }
