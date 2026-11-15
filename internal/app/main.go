@@ -20,12 +20,13 @@ func init() {
 }
 
 // Factory method for monitor creation
-func CreateNewScreenMonitor() monitor.IMonitor {
+func CreateNewScreenMonitor() monitor.Monitor {
 
 	// create monitor config
 	config := config.MonitorConfig{
-		SaveLogsToFile: true,
-		TickerDuration: 2 * time.Second,
+		SaveLogsToFile:     true,
+		TickerDuration:     2 * time.Second,
+		MinimumLogDuration: 10 * time.Minute,
 	}
 
 	// create collectors collection
@@ -36,13 +37,13 @@ func CreateNewScreenMonitor() monitor.IMonitor {
 	}
 
 	// create and return monitor
-	var monitor monitor.IMonitor = &monitor.Monitor{
+	var monitor *monitor.Monitor = &monitor.Monitor{
 		State:      monitor.StateStopped,
 		Collectors: collection,
 		Config:     config,
 		Logs:       logs,
 	}
-	return monitor
+	return *monitor
 }
 
 func main() {
@@ -56,7 +57,7 @@ func main() {
 
 	// create a monitor and start
 	fmt.Println("Program running. Press Ctrl+C to stop...")
-	var m monitor.IMonitor = CreateNewScreenMonitor()
+	var m monitor.Monitor = CreateNewScreenMonitor()
 	m.Start(ctx, &wg)
 	wg.Wait()
 	fmt.Println("Exited cleanly.")

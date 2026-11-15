@@ -14,7 +14,7 @@ type FileStore struct{}
 // TODO:
 // 1. Make file name as YYYY_MM_DD_activity.log
 // 2. For current day read old logs
-// 3. Merge old logs with current logs
+// 3. Merge old logs with current logs (continuity)
 // 4. Save the aggregated logs for the day
 // goal: each day activity has separate log files aggregated through out the day
 // future: save granual logs for analytics and calendar slots filling

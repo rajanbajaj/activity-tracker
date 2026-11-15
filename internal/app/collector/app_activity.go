@@ -6,8 +6,8 @@ import (
 
 	"github.com/activity-tracker/internal/app/activity"
 	"github.com/activity-tracker/internal/app/config"
+	"github.com/activity-tracker/internal/app/platform/desktop"
 	"github.com/activity-tracker/internal/app/storage"
-	"github.com/go-vgo/robotgo"
 )
 
 type AppActivityCollector struct {
@@ -16,8 +16,9 @@ type AppActivityCollector struct {
 }
 
 func (a *AppActivityCollector) Collect(ctx context.Context) error {
-	appName, bundle, _ := robotgo.GetActiveApp()
-	title := robotgo.GetTitle()
+	var desktop desktop.Desktop = &desktop.RobotgoDesktopAdapter{}
+	appName, bundle := desktop.GetActiveApp()
+	title := desktop.GetActiveAppTitle()
 
 	// if appName not in map init the record
 	_, ok := a.Logs[title]
