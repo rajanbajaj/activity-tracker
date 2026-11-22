@@ -11,6 +11,7 @@ import (
 
 	"github.com/activity-tracker/internal/app/config"
 	"github.com/activity-tracker/internal/app/monitor"
+	"github.com/activity-tracker/internal/app/storage"
 )
 
 func init() {
@@ -30,6 +31,7 @@ func main() {
 	fmt.Println("Program running. Press Ctrl+C to stop...")
 	config := config.MonitorConfig{
 		TickerDuration: 200 * time.Millisecond,
+		StoreType:      storage.StoreType(storage.Sqlite),
 	}
 	m := monitor.NewScreenMonitor(config)
 

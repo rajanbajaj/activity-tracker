@@ -2,7 +2,10 @@ module github.com/activity-tracker
 
 go 1.27.1
 
-require github.com/go-vgo/robotgo v1.3.7
+require (
+	github.com/go-vgo/robotgo v1.3.7
+	github.com/mattn/go-sqlite3 v1.14.53
+)
 
 require (
 	github.com/dblohm7/wingoes v0.0.0-20260526185140-fb298caac7ca // indirect

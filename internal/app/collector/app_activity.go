@@ -3,6 +3,7 @@ package collector
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"strings"
 	"time"
@@ -26,7 +27,19 @@ type appActivityCollector struct {
 // Factory method to create and return appActivityTracker
 func NewAppActivityCollector(logs Logs, config config.MonitorConfig) ICollector {
 	collector := &appActivityCollector{}
-	collector.Activities = storage.NewFileStore("./out/activity.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY)
+
+	// set activity store based on monitor config
+	switch config.StoreType {
+	case storage.Sqlite:
+		store, err := storage.NewSqliteConn("activities.db")
+		if err != nil {
+			log.Fatal(err)
+		}
+		collector.Activities = store
+	default:
+		collector.Activities = storage.NewFileStore("./out/activity.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY)
+	}
+
 	collector.Logs = logs
 	collector.Config = config
 	return collector
