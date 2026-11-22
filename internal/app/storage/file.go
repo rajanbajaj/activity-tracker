@@ -25,7 +25,7 @@ func (fStore *fileStore) Save(a activity.Activity) error {
 	}
 
 	currTime := time.Now().Format(time.RFC3339)
-	fmt.Fprintf(f, "%s %s %s %s %s %s %s %s\n", a.Id, currTime, a.Bundle, a.Name, a.Title, a.Start.Format(time.RFC3339), a.End.Format(time.RFC3339), a.Duration.Seconds())
+	fmt.Fprintf(f, "%s %s %s %s %s %s %s %f\n", a.Id, currTime, a.Bundle, a.Name, a.Title, a.Start.Format(time.RFC3339), a.End.Format(time.RFC3339), a.Duration.Seconds())
 
 	if err := f.Close(); err != nil {
 		log.Fatal(err)
