@@ -2,7 +2,11 @@ package collector
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"strings"
 	"time"
+	"uuid"
 
 	"github.com/activity-tracker/internal/app/activity"
 	"github.com/activity-tracker/internal/app/config"
@@ -10,53 +14,66 @@ import (
 	"github.com/activity-tracker/internal/app/storage"
 )
 
-type AppActivityCollector struct {
-	Logs   map[string]activity.Activity
-	Config config.MonitorConfig
+type Logs map[string]*activity.Activity
+
+type appActivityCollector struct {
+	lastActivity string
+	Logs         Logs
+	Activities   storage.IStore
+	Config       config.MonitorConfig
 }
 
-func (a *AppActivityCollector) Collect(ctx context.Context) error {
+// Factory method to create and return appActivityTracker
+func NewAppActivityCollector(logs Logs, config config.MonitorConfig) ICollector {
+	collector := &appActivityCollector{}
+	collector.Activities = storage.NewFileStore("./out/activity.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY)
+	collector.Logs = logs
+	collector.Config = config
+	return collector
+}
+
+func (a *appActivityCollector) Collect(ctx context.Context) error {
 	var desktop desktop.Desktop = &desktop.RobotgoDesktopAdapter{}
 	appName, bundle := desktop.GetActiveApp()
 	title := desktop.GetActiveAppTitle()
 
-	// if appName not in map init the record
-	_, ok := a.Logs[title]
-	if !ok {
-		a.Logs[title] = activity.Activity{
+	// sanatized data
+	sanatizedAppName := strings.ReplaceAll(appName, " ", "_")
+	sanatizedBundle := strings.ReplaceAll(bundle, " ", "_")
+	sanatizedTitle := strings.ReplaceAll(title, " ", "_")
+	currActivity := fmt.Sprintf("%s_%s_%s", sanatizedBundle, sanatizedAppName, sanatizedTitle)
+
+	// save last activty when last activity and curr activit not equal
+	if a.lastActivity != "" && currActivity != a.lastActivity {
+		if last, ok := a.Logs[a.lastActivity]; ok {
+			// generate last activity unique id
+			last.Id = uuid.NewV4()
+
+			// store the last activity as unique row
+			a.Activities.Save(*last)
+
+			// delete the lastActivity from logs
+			delete(a.Logs, a.lastActivity)
+		}
+	}
+
+	a.lastActivity = currActivity
+
+	if cur, ok := a.Logs[currActivity]; ok {
+		// update existing entry
+		cur.End = time.Now()
+		cur.Duration += a.Config.TickerDuration
+	} else {
+		// create new entry
+		a.Logs[currActivity] = &activity.Activity{
+			Id:       uuid.Nil(),
 			Bundle:   bundle,
 			Name:     appName,
 			Title:    title,
 			Start:    time.Now(),
-			End:      time.Now(),
+			End:      time.Now().Add(a.Config.TickerDuration),
 			Duration: a.Config.TickerDuration,
 		}
-		return nil
 	}
-
-	// update duration and end timestamp
-	end := time.Now()
-	a.Logs[title] = activity.Activity{
-		Bundle:   a.Logs[title].Bundle,
-		Name:     a.Logs[title].Name,
-		Title:    a.Logs[title].Title,
-		Start:    a.Logs[title].Start,
-		End:      end,
-		Duration: a.Logs[title].Duration + a.Config.TickerDuration,
-	}
-
-	// save logs to file if option selected
-	if a.Config.SaveLogsToFile {
-		var store storage.IStore = &storage.FileStore{}
-		logs := []activity.Activity{}
-
-		for _, v := range a.Logs {
-			logs = append(logs, v)
-		}
-
-		store.SaveMany(logs)
-	}
-
 	return nil
-
 }

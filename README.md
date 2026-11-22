@@ -21,13 +21,13 @@ User monitored activites are pushed to slots based on the following logic:
 
 ### Example:
 
-| Activity ID | App Name |    Start Time     | Last Active Time  | Duration | Active Work |
-| :---------- | :------: | :---------------: | :---------------: | :------: | ----------: |
-| 1           |  App A   | Sun 15 Nov 3:40AM | Sun 15 Nov 3:45AM |    5m    |          5m |
-| 2           |  App B   | Sun 15 Nov 3:45AM | Sun 15 Nov 3:55AM |   10m    |         10m |
-| 1           |  App A   | Sun 15 Nov 3:55AM | Sun 15 Nov 4:00AM |    5m    |          5m |
-| 3           |  App C   | Sun 15 Nov 4:00AM | Sun 15 Nov 5:00AM |    1h    |         30m |
-| 1           |  App A   | Sun 15 Nov 5:00AM | Sun 15 Nov 5:30AM |   30m    |         20m |
+| Activity ID | Activity Key | App Name |    Start Time     | Last Active Time  | Duration | Active Work |
+| :---------- | :----------: | :------: | :---------------: | :---------------: | :------: | ----------: |
+| 1           |              |  App A   | Sun 15 Nov 3:40AM | Sun 15 Nov 3:45AM |    5m    |          5m |
+| 2           |              |  App B   | Sun 15 Nov 3:45AM | Sun 15 Nov 3:55AM |   10m    |         10m |
+| 1           |              |  App A   | Sun 15 Nov 3:55AM | Sun 15 Nov 4:00AM |    5m    |          5m |
+| 3           |              |  App C   | Sun 15 Nov 4:00AM | Sun 15 Nov 5:00AM |    1h    |         30m |
+| 1           |              |  App A   | Sun 15 Nov 5:00AM | Sun 15 Nov 5:30AM |   30m    |         20m |
 
 # Future work:
 

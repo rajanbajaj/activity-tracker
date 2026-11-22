@@ -1,9 +1,13 @@
 package activity
 
-import "time"
+import (
+	"time"
+	"uuid"
+)
 
 // log item
 type Activity struct {
+	Id       uuid.UUID
 	Bundle   string
 	Name     string
 	Title    string

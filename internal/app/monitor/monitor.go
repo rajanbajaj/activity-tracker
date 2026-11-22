@@ -14,17 +14,37 @@ import (
 )
 
 // monitor type
-type Monitor struct {
+type monitor struct {
 	State      MonitorState
 	Collectors []collector.ICollector
 	Config     config.MonitorConfig
-	Logs       map[string]activity.Activity
+	Logs       map[string]*activity.Activity
 
 	cancel context.CancelFunc
 }
 
+// Factory method for monitor creation
+func NewScreenMonitor(config config.MonitorConfig) *monitor {
+
+	// create collectors collection
+	logs := make(collector.Logs)
+	appActivityCollector := collector.NewAppActivityCollector(logs, config)
+	collection := []collector.ICollector{
+		appActivityCollector,
+		// &ScreenshotCollector{},
+	}
+
+	// create and return monitor
+	return &monitor{
+		State:      StateStopped,
+		Collectors: collection,
+		Config:     config,
+		Logs:       logs,
+	}
+}
+
 // concrete methods for screen monitor
-func (m *Monitor) Start(ctx context.Context, wg *sync.WaitGroup) {
+func (m *monitor) Start(ctx context.Context, wg *sync.WaitGroup) {
 	defer wg.Done()
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -43,12 +63,8 @@ func (m *Monitor) Start(ctx context.Context, wg *sync.WaitGroup) {
 		case <-ctx.Done():
 			m.Stop()
 
-			fmt.Println("#########################")
-			utils.PrintLogs(m.Logs)
-			fmt.Println("#########################")
-
 			// stop monitor
-			fmt.Printf("Monitor state: %s", m.State.String())
+			fmt.Printf("monitor state: %s\n", m.State.String())
 			return
 		case <-ticker.C:
 			utils.PumpEvents()
@@ -67,7 +83,7 @@ func (m *Monitor) Start(ctx context.Context, wg *sync.WaitGroup) {
 }
 
 // concrete methods for screen monitor
-func (m *Monitor) Pause() {
+func (m *monitor) Pause() {
 	if m.State != StateRunning {
 		return
 	}
@@ -76,7 +92,7 @@ func (m *Monitor) Pause() {
 }
 
 // concrete methods for screen monitor
-func (m *Monitor) Resume() {
+func (m *monitor) Resume() {
 	if m.State != StatePaused {
 		return
 	}
@@ -85,7 +101,7 @@ func (m *Monitor) Resume() {
 }
 
 // concrete methods for screen monitor
-func (m *Monitor) Stop() {
+func (m *monitor) Stop() {
 	if m.State != StateRunning && m.State != StatePaused {
 		return
 	}
@@ -97,15 +113,15 @@ func (m *Monitor) Stop() {
 	m.State = StateStopped
 }
 
-func (m *Monitor) GetConfig() config.MonitorConfig {
+func (m *monitor) GetConfig() config.MonitorConfig {
 	return m.Config
 }
 
-func (m *Monitor) GetLogs() map[string]activity.Activity {
+func (m *monitor) GetLogs() map[string]*activity.Activity {
 	return m.Logs
 }
 
-func (m *Monitor) Collect(ctx context.Context) {
+func (m *monitor) Collect(ctx context.Context) {
 	for _, c := range m.Collectors {
 		if err := c.Collect(ctx); err != nil {
 			log.Printf("collection failed: %v", err)
