@@ -19,14 +19,6 @@ func init() {
 }
 
 func main() {
-	// create a context that send stop signal on keyboard interrupt
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-
-	// create waitgroup semaphore
-	var wg sync.WaitGroup
-	wg.Add(1)
-
 	// create a monitor and start
 	fmt.Println("Program running. Press Ctrl+C to stop...")
 	config := config.MonitorConfig{
@@ -41,6 +33,13 @@ func main() {
 	* go routine will push it to a fork so the thread
 	* will not recieve. So That is pushed one layer deep.
 	***********************************************/
+	// create a context that send stop signal on keyboard interrupt
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	// create waitgroup semaphore
+	var wg sync.WaitGroup
+
 	// start monitor
 	m.Start(ctx, &wg)
 

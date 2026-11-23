@@ -75,6 +75,7 @@ func (m *monitor) Start(ctx context.Context, wg *sync.WaitGroup) {
 				continue
 			} // honors Pause
 
+			wg.Add(1)
 			go m.Collect(ctx, wg)
 		}
 	}
