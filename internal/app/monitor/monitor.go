@@ -45,8 +45,6 @@ func NewScreenMonitor(config config.MonitorConfig) *monitor {
 
 // concrete methods for screen monitor
 func (m *monitor) Start(ctx context.Context, wg *sync.WaitGroup) {
-	defer wg.Done()
-
 	ctx, cancel := context.WithCancel(ctx)
 	m.cancel = cancel
 
@@ -77,7 +75,7 @@ func (m *monitor) Start(ctx context.Context, wg *sync.WaitGroup) {
 				continue
 			} // honors Pause
 
-			m.Collect(ctx)
+			go m.Collect(ctx, wg)
 		}
 	}
 }
@@ -121,7 +119,9 @@ func (m *monitor) GetLogs() map[string]*activity.Activity {
 	return m.Logs
 }
 
-func (m *monitor) Collect(ctx context.Context) {
+func (m *monitor) Collect(ctx context.Context, wg *sync.WaitGroup) {
+	defer wg.Done()
+
 	for _, c := range m.Collectors {
 		if err := c.Collect(ctx); err != nil {
 			log.Printf("collection failed: %v", err)

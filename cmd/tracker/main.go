@@ -35,6 +35,12 @@ func main() {
 	}
 	m := monitor.NewScreenMonitor(config)
 
+	/********************************************
+	* this can't be run using go routines becasue
+	* the event pumps works on main thread
+	* go routine will push it to a fork so the thread
+	* will not recieve. So That is pushed one layer deep.
+	***********************************************/
 	// start monitor
 	m.Start(ctx, &wg)
 

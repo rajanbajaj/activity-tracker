@@ -3,6 +3,12 @@
 User actvity traker which slots and summerize user activity on a desktop.
 Built to monitor personal activity and logging it in a calendar foramt.
 
+# Quick Start
+Run the tracker
+```bash
+go run cmd/tracker/main.go
+```
+
 # Components
 
 This application has 5 major components:
