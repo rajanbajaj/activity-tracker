@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"strings"
+
 	"time"
 	"uuid"
 
@@ -46,47 +46,37 @@ func NewAppActivityCollector(logs Logs, config config.MonitorConfig) ICollector 
 }
 
 func (a *appActivityCollector) Collect(ctx context.Context) error {
-	var desktop desktop.Desktop = &desktop.RobotgoDesktopAdapter{}
-	appName, bundle := desktop.GetActiveApp()
-	title := desktop.GetActiveAppTitle()
+	adapter := &desktop.RobotgoDesktopAdapter{}
+	appName, bundle := adapter.GetActiveApp()
+	title := adapter.GetActiveAppTitle()
 
-	// sanatized data
-	sanatizedAppName := strings.ReplaceAll(appName, " ", "_")
-	sanatizedBundle := strings.ReplaceAll(bundle, " ", "_")
-	sanatizedTitle := strings.ReplaceAll(title, " ", "_")
-	currActivity := fmt.Sprintf("%s_%s_%s", sanatizedBundle, sanatizedAppName, sanatizedTitle)
+	return a.record(bundle, appName, title, time.Now())
+}
 
-	// save last activty when last activity and curr activit not equal
-	if a.lastActivity != "" && currActivity != a.lastActivity {
-		if last, ok := a.Logs[a.lastActivity]; ok {
-			// generate last activity unique id
-			last.Id = uuid.NewV4()
-
-			// store the last activity as unique row
-			a.Activities.Save(*last)
-
-			// delete the lastActivity from logs
-			delete(a.Logs, a.lastActivity)
+func (a *appActivityCollector) record(bundle, name, title string, now time.Time) error {
+	key := fmt.Sprintf("%q/%q/%q", bundle, name, title)
+	if key != a.lastActivity {
+		if err := a.Flush(); err != nil {
+			return err
 		}
+		a.lastActivity = key
+		a.Logs[key] = &activity.Activity{Id: uuid.NewV4(), Bundle: bundle, Name: name, Title: title, Start: now}
 	}
+	cur := a.Logs[key]
+	cur.Duration += a.Config.TickerDuration
+	cur.End = cur.Start.Add(cur.Duration)
+	return nil
+}
 
-	a.lastActivity = currActivity
-
-	if cur, ok := a.Logs[currActivity]; ok {
-		// update existing entry
-		cur.End = time.Now()
-		cur.Duration += a.Config.TickerDuration
-	} else {
-		// create new entry
-		a.Logs[currActivity] = &activity.Activity{
-			Id:       uuid.Nil(),
-			Bundle:   bundle,
-			Name:     appName,
-			Title:    title,
-			Start:    time.Now(),
-			End:      time.Now().Add(a.Config.TickerDuration),
-			Duration: a.Config.TickerDuration,
-		}
+func (a *appActivityCollector) Flush() error {
+	last := a.Logs[a.lastActivity]
+	if last == nil {
+		return nil
 	}
+	if err := a.Activities.Save(*last); err != nil {
+		return err
+	}
+	delete(a.Logs, a.lastActivity)
+	a.lastActivity = ""
 	return nil
 }

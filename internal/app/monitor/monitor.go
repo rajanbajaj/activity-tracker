@@ -14,18 +14,19 @@ import (
 )
 
 // monitor type
-type monitor struct {
+type Monitor struct {
 	State      MonitorState
 	Collectors []collector.ICollector
 	Config     config.MonitorConfig
 	Logs       map[string]*activity.Activity
 
+	mu     sync.Mutex
+	dataMu sync.Mutex
 	cancel context.CancelFunc
 }
 
 // Factory method for monitor creation
-func NewScreenMonitor(config config.MonitorConfig) *monitor {
-
+func NewScreenMonitor(config config.MonitorConfig) *Monitor {
 	// create collectors collection
 	logs := make(collector.Logs)
 	appActivityCollector := collector.NewAppActivityCollector(logs, config)
@@ -34,8 +35,8 @@ func NewScreenMonitor(config config.MonitorConfig) *monitor {
 		// &ScreenshotCollector{},
 	}
 
-	// create and return monitor
-	return &monitor{
+	// create and return Monitor
+	return &Monitor{
 		State:      StateStopped,
 		Collectors: collection,
 		Config:     config,
@@ -43,64 +44,98 @@ func NewScreenMonitor(config config.MonitorConfig) *monitor {
 	}
 }
 
-// concrete methods for screen monitor
-func (m *monitor) Start(ctx context.Context, wg *sync.WaitGroup) {
-	ctx, cancel := context.WithCancel(ctx)
-	m.cancel = cancel
+// concrete methods for screen Monitor
+func (m *Monitor) Start(ctx context.Context, wg *sync.WaitGroup) {
+	m.run(ctx, wg, utils.PumpEvents)
+}
 
+func (m *Monitor) run(ctx context.Context, wg *sync.WaitGroup, pump func()) {
+	m.mu.Lock()
 	if m.State != StateStopped {
+		m.mu.Unlock()
 		return
 	}
-
+	ctx, cancel := context.WithCancel(ctx)
+	m.cancel = cancel
+	m.State = StateRunning
+	m.mu.Unlock()
 	ticker := time.NewTicker(m.Config.TickerDuration)
 	defer ticker.Stop()
-	m.State = StateRunning
-
+	// Keep pumping desktop events on the main thread while a single worker samples.
+	ticks := make(chan struct{})
+	done := make(chan struct{})
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer close(done)
+		for range ticks {
+			if ctx.Err() == nil {
+				m.collect(ctx)
+			}
+		}
+		m.dataMu.Lock()
+		defer m.dataMu.Unlock()
+		for _, c := range m.Collectors {
+			if f, ok := c.(interface{ Flush() error }); ok {
+				if err := f.Flush(); err != nil {
+					log.Printf("final activity save failed: %v", err)
+				}
+			}
+		}
+	}()
 	for {
 		select {
 		case <-ctx.Done():
-			m.Stop()
-
-			// stop monitor
-			fmt.Printf("monitor state: %s\n", m.State.String())
+			close(ticks)
+			<-done
+			cancel()
+			m.mu.Lock()
+			m.State = StateStopped
+			m.cancel = nil
+			m.mu.Unlock()
 			return
 		case <-ticker.C:
-			utils.PumpEvents()
-
-			if ctx.Err() != nil {
-				return
+			pump()
+			m.mu.Lock()
+			if m.State == StateRunning {
+				// Drop ticks while the previous sample is still running.
+				select {
+				case ticks <- struct{}{}:
+				default:
+				}
 			}
-
-			if m.State != StateRunning {
-				continue
-			} // honors Pause
-
-			wg.Add(1)
-			go m.Collect(ctx, wg)
+			m.mu.Unlock()
 		}
 	}
 }
 
-// concrete methods for screen monitor
-func (m *monitor) Pause() {
+func (m *Monitor) Pause() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.State != StateRunning {
 		return
 	}
 
 	m.State = StatePaused
+	fmt.Println("Monitor Paused...")
 }
 
 // concrete methods for screen monitor
-func (m *monitor) Resume() {
+func (m *Monitor) Resume() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.State != StatePaused {
 		return
 	}
 
 	m.State = StateRunning
+	fmt.Println("Monitor Resumed...")
 }
 
 // concrete methods for screen monitor
-func (m *monitor) Stop() {
+func (m *Monitor) Stop() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.State != StateRunning && m.State != StatePaused {
 		return
 	}
@@ -108,20 +143,26 @@ func (m *monitor) Stop() {
 	if m.cancel != nil {
 		m.cancel()
 	}
-
-	m.State = StateStopped
 }
 
-func (m *monitor) GetConfig() config.MonitorConfig {
+func (m *Monitor) GetConfig() config.MonitorConfig {
 	return m.Config
 }
 
-func (m *monitor) GetLogs() map[string]*activity.Activity {
-	return m.Logs
+func (m *Monitor) GetLogs() map[string]*activity.Activity {
+	m.dataMu.Lock()
+	defer m.dataMu.Unlock()
+	snapshot := make(map[string]*activity.Activity, len(m.Logs))
+	for k, v := range m.Logs {
+		copy := *v
+		snapshot[k] = &copy
+	}
+	return snapshot
 }
 
-func (m *monitor) Collect(ctx context.Context, wg *sync.WaitGroup) {
-	defer wg.Done()
+func (m *Monitor) collect(ctx context.Context) {
+	m.dataMu.Lock()
+	defer m.dataMu.Unlock()
 
 	for _, c := range m.Collectors {
 		if err := c.Collect(ctx); err != nil {
