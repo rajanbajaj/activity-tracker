@@ -18,6 +18,7 @@ This application has 5 major components:
 3. Activity: Activity is an entity that is being monitored
 4. Desktop: Desktop provides an interface for capturing different activity
 5. Storage: Storage provides to load and store activites
+6. HttpServer: Manages monitor state and log intervals
 
 # Activity Slots
 

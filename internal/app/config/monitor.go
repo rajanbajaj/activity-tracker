@@ -11,3 +11,10 @@ type MonitorConfig struct {
 	TickerDuration time.Duration
 	StoreType      storage.StoreType
 }
+
+func DefaultMonitorConfig() MonitorConfig {
+	return MonitorConfig{
+		TickerDuration: 200 * time.Millisecond,
+		StoreType:      storage.StoreType(storage.Sqlite),
+	}
+}
